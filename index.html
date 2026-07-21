@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ICU 医療単位 コンバーター</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #060c14; }
+  .tab-btn { transition: all 0.2s; }
+  .tab-active { background: #1e3a5f !important; color: #60a5fa !important; border-bottom: 2px solid #3b82f6; }
+  input[type=number] { -moz-appearance: textfield; }
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .result-box { border-left: 3px solid #3b82f6; }
+  .formula-box { font-family: 'Courier New', monospace; font-size: 0.8rem; }
+</style>
+</head>
+<body class="text-white min-h-screen">
+<div class="max-w-3xl mx-auto px-4 py-6">
+  <header class="text-center mb-6">
+    <h1 class="text-3xl font-bold text-blue-300 mb-1">🏥 ICU 医療単位 コンバーター</h1>
+    <div class="bg-red-900 border border-red-700 rounded-xl p-3 mt-3">
+      <p class="text-red-300 text-sm font-semibold">⚠️ 免責事項：本ツールは教育・参考目的のみです。実際の臨床判断には必ず医師・薬剤師にご確認ください。計算結果の正確性を保証するものではありません。</p>
+    </div>
+  </header>
+
+  <!-- Tabs -->
+  <nav class="flex gap-1 bg-gray-900 rounded-xl p-1 mb-6 overflow-x-auto" role="tablist" aria-label="計算カテゴリ">
+    <button class="tab-btn tab-active flex-1 min-w-0 py-2 px-2 rounded-lg text-xs font-semibold whitespace-nowrap"
+      onclick="switchTab('drug')" role="tab" aria-selected="true" id="tab-drug">💊 薬剤投与</button>
+    <button class="tab-btn flex-1 min-w-0 py-2 px-2 rounded-lg text-xs font-semibold text-gray-400 hover:text-white whitespace-nowrap"
+      onclick="switchTab('weight')" role="tab" aria-selected="false" id="tab-weight">⚖️ 体重</button>
+    <button class="tab-btn flex-1 min-w-0 py-2 px-2 rounded-lg text-xs font-semibold text-gray-400 hover:text-white whitespace-nowrap"
+      onclick="switchTab('temp')" role="tab" aria-selected="false" id="tab-temp">🌡️ 体温</button>
+    <button class="tab-btn flex-1 min-w-0 py-2 px-2 rounded-lg text-xs font-semibold text-gray-400 hover:text-white whitespace-nowrap"
+      onclick="switchTab('pressure')" role="tab" aria-selected="false" id="tab-pressure">🩸 圧力</button>
+    <button class="tab-btn flex-1 min-w-0 py-2 px-2 rounded-lg text-xs font-semibold text-gray-400 hover:text-white whitespace-nowrap"
+      onclick="switchTab('crcl')" role="tab" aria-selected="false" id="tab-crcl">🔬 CrCl</button>
+  </nav>
+
+  <!-- Tab Panels -->
+  <div id="panel-drug" role="tabpanel">
+    <div class="bg-gray-900 rounded-2xl p-6">
+      <h2 class="text-blue-300 font-semibold mb-4">薬剤投与速度計算</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="drug-weight">体重 (kg)</label>
+          <input type="number" id="drug-weight" value="60" min="1" max="300" step="0.1" aria-label="体重kg"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcDrug()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="drug-dose">投与量 (mcg/kg/min)</label>
+          <input type="number" id="drug-dose" value="5" min="0.01" max="1000" step="0.01" aria-label="投与量mcg/kg/min"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcDrug()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="drug-conc">薬液濃度 (mg/mL)</label>
+          <input type="number" id="drug-conc" value="1.6" min="0.001" max="1000" step="0.001" aria-label="薬液濃度mg/mL"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcDrug()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1">よく使う濃度</label>
+          <select id="drug-preset" aria-label="よく使う薬剤・濃度" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm" onchange="applyPreset()">
+            <option value="">-- 選択 --</option>
+            <option value="dopa_160">DOA: 200mg/125mL (1.6mg/mL)</option>
+            <option value="dopa_400">DOA: 400mg/250mL (1.6mg/mL)</option>
+            <option value="nora_8">NOR: 8mg/100mL (0.08mg/mL)</option>
+            <option value="dob_250">DOB: 250mg/250mL (1mg/mL)</option>
+            <option value="epi_1">Epi: 1mg/100mL (0.01mg/mL)</option>
+          </select>
+        </div>
+      </div>
+      <div id="drug-result" class="result-box bg-gray-800 rounded-xl p-4 text-green-300 font-bold text-xl"></div>
+      <div id="drug-formula" class="formula-box mt-3 text-gray-500 text-xs"></div>
+    </div>
+  </div>
+
+  <div id="panel-weight" role="tabpanel" style="display:none">
+    <div class="bg-gray-900 rounded-2xl p-6">
+      <h2 class="text-blue-300 font-semibold mb-4">体重変換</h2>
+      <div class="space-y-4">
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="w-kg">キログラム (kg)</label>
+          <input type="number" id="w-kg" value="70" step="0.01" aria-label="体重kg"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcWeightFromKg()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="w-lb">ポンド (lb)</label>
+          <input type="number" id="w-lb" value="154.32" step="0.01" aria-label="体重lb"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcWeightFromLb()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="w-oz">オンス (oz)</label>
+          <input type="number" id="w-oz" value="2469.2" step="0.01" aria-label="体重oz"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcWeightFromOz()">
+        </div>
+      </div>
+      <div class="formula-box mt-3 text-gray-500 text-xs">1 kg = 2.20462 lb = 35.274 oz</div>
+    </div>
+  </div>
+
+  <div id="panel-temp" role="tabpanel" style="display:none">
+    <div class="bg-gray-900 rounded-2xl p-6">
+      <h2 class="text-blue-300 font-semibold mb-4">体温変換</h2>
+      <div class="space-y-4">
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="t-c">摂氏 (°C)</label>
+          <input type="number" id="t-c" value="37" step="0.1" aria-label="摂氏"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcTempFromC()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="t-f">華氏 (°F)</label>
+          <input type="number" id="t-f" value="98.6" step="0.1" aria-label="華氏"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcTempFromF()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="t-k">ケルビン (K)</label>
+          <input type="number" id="t-k" value="310.15" step="0.1" aria-label="ケルビン"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcTempFromK()">
+        </div>
+      </div>
+      <div class="formula-box mt-3 text-gray-500 text-xs">°F = °C × 9/5 + 32 &nbsp;|&nbsp; K = °C + 273.15</div>
+      <div id="temp-warning" class="mt-3 text-yellow-400 text-sm font-semibold"></div>
+    </div>
+  </div>
+
+  <div id="panel-pressure" role="tabpanel" style="display:none">
+    <div class="bg-gray-900 rounded-2xl p-6">
+      <h2 class="text-blue-300 font-semibold mb-4">圧力変換</h2>
+      <div class="space-y-4">
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="p-mmhg">mmHg</label>
+          <input type="number" id="p-mmhg" value="120" step="0.1" aria-label="mmHg"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcPressFromMmHg()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="p-cmh2o">cmH₂O</label>
+          <input type="number" id="p-cmh2o" value="163.2" step="0.1" aria-label="cmH2O"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcPressFromCmH2O()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="p-kpa">kPa</label>
+          <input type="number" id="p-kpa" value="16.0" step="0.01" aria-label="kPa"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcPressFromKpa()">
+        </div>
+      </div>
+      <div class="formula-box mt-3 text-gray-500 text-xs">1 mmHg = 1.36 cmH₂O = 0.1333 kPa</div>
+    </div>
+  </div>
+
+  <div id="panel-crcl" role="tabpanel" style="display:none">
+    <div class="bg-gray-900 rounded-2xl p-6">
+      <h2 class="text-blue-300 font-semibold mb-4">クレアチニンクリアランス (Cockcroft-Gault)</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="crcl-age">年齢 (歳)</label>
+          <input type="number" id="crcl-age" value="65" min="1" max="120" aria-label="年齢"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcCrCl()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="crcl-weight">体重 (kg)</label>
+          <input type="number" id="crcl-weight" value="60" min="1" max="300" step="0.1" aria-label="体重kg"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcCrCl()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1" for="crcl-cr">血清クレアチニン (mg/dL)</label>
+          <input type="number" id="crcl-cr" value="1.0" min="0.01" max="30" step="0.01" aria-label="血清クレアチニン"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white" oninput="calcCrCl()">
+        </div>
+        <div>
+          <label class="text-gray-400 text-sm block mb-1">性別</label>
+          <div class="flex gap-4 pt-2">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="crcl-sex" value="male" checked class="accent-blue-500" onchange="calcCrCl()" aria-label="男性">
+              <span class="text-sm">男性</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="crcl-sex" value="female" class="accent-blue-500" onchange="calcCrCl()" aria-label="女性">
+              <span class="text-sm">女性 (×0.85)</span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div id="crcl-result" class="result-box bg-gray-800 rounded-xl p-4 text-green-300 font-bold text-xl"></div>
+      <div id="crcl-formula" class="formula-box mt-3 text-gray-500 text-xs"></div>
+      <div id="crcl-level" class="mt-3 text-sm"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+function switchTab(name) {
+  ['drug','weight','temp','pressure','crcl'].forEach(t => {
+    document.getElementById('panel-'+t).style.display = t === name ? 'block' : 'none';
+    const tb = document.getElementById('tab-'+t);
+    if (t === name) { tb.classList.add('tab-active'); tb.setAttribute('aria-selected','true'); }
+    else { tb.classList.remove('tab-active'); tb.setAttribute('aria-selected','false'); }
+  });
+}
+
+// Drug
+const PRESETS = {
+  'dopa_160': {conc: 1.6}, 'dopa_400': {conc: 1.6},
+  'nora_8': {conc: 0.08}, 'dob_250': {conc: 1.0}, 'epi_1': {conc: 0.01}
+};
+
+function applyPreset() {
+  const v = document.getElementById('drug-preset').value;
+  if (v && PRESETS[v]) {
+    document.getElementById('drug-conc').value = PRESETS[v].conc;
+    calcDrug();
+  }
+}
+
+function calcDrug() {
+  const w = parseFloat(document.getElementById('drug-weight').value) || 0;
+  const d = parseFloat(document.getElementById('drug-dose').value) || 0;
+  const c = parseFloat(document.getElementById('drug-conc').value) || 0;
+  if (!w || !d || !c) { document.getElementById('drug-result').textContent = '入力してください'; return; }
+  // mcg/kg/min → mg/h → mL/h
+  const mgPerHour = d * w * 60 / 1000;
+  const mlPerHour = mgPerHour / c;
+  document.getElementById('drug-result').textContent = `投与速度: ${mlPerHour.toFixed(2)} mL/h`;
+  document.getElementById('drug-formula').textContent =
+    `計算式: (${d} mcg/kg/min × ${w} kg × 60 min) / 1000 / ${c} mg/mL = ${mlPerHour.toFixed(3)} mL/h`;
+}
+
+// Weight
+function calcWeightFromKg() {
+  const v = parseFloat(document.getElementById('w-kg').value) || 0;
+  document.getElementById('w-lb').value = (v * 2.20462).toFixed(2);
+  document.getElementById('w-oz').value = (v * 35.274).toFixed(1);
+}
+function calcWeightFromLb() {
+  const v = parseFloat(document.getElementById('w-lb').value) || 0;
+  document.getElementById('w-kg').value = (v / 2.20462).toFixed(3);
+  document.getElementById('w-oz').value = (v * 16).toFixed(1);
+}
+function calcWeightFromOz() {
+  const v = parseFloat(document.getElementById('w-oz').value) || 0;
+  document.getElementById('w-kg').value = (v / 35.274).toFixed(3);
+  document.getElementById('w-lb').value = (v / 16).toFixed(2);
+}
+
+// Temperature
+function calcTempFromC() {
+  const c = parseFloat(document.getElementById('t-c').value);
+  document.getElementById('t-f').value = (c * 9/5 + 32).toFixed(1);
+  document.getElementById('t-k').value = (c + 273.15).toFixed(2);
+  checkTemp(c);
+}
+function calcTempFromF() {
+  const f = parseFloat(document.getElementById('t-f').value);
+  const c = (f - 32) * 5/9;
+  document.getElementById('t-c').value = c.toFixed(1);
+  document.getElementById('t-k').value = (c + 273.15).toFixed(2);
+  checkTemp(c);
+}
+function calcTempFromK() {
+  const k = parseFloat(document.getElementById('t-k').value);
+  const c = k - 273.15;
+  document.getElementById('t-c').value = c.toFixed(1);
+  document.getElementById('t-f').value = (c * 9/5 + 32).toFixed(1);
+  checkTemp(c);
+}
+function checkTemp(c) {
+  const warn = document.getElementById('temp-warning');
+  if (c < 35) warn.textContent = '⚠️ 低体温症 (< 35°C)';
+  else if (c > 38) warn.textContent = '⚠️ 発熱 (> 38°C)';
+  else warn.textContent = '✓ 正常体温範囲';
+}
+
+// Pressure
+function calcPressFromMmHg() {
+  const v = parseFloat(document.getElementById('p-mmhg').value) || 0;
+  document.getElementById('p-cmh2o').value = (v * 1.36).toFixed(1);
+  document.getElementById('p-kpa').value = (v * 0.13332).toFixed(2);
+}
+function calcPressFromCmH2O() {
+  const v = parseFloat(document.getElementById('p-cmh2o').value) || 0;
+  document.getElementById('p-mmhg').value = (v / 1.36).toFixed(1);
+  document.getElementById('p-kpa').value = (v / 10.197).toFixed(2);
+}
+function calcPressFromKpa() {
+  const v = parseFloat(document.getElementById('p-kpa').value) || 0;
+  document.getElementById('p-mmhg').value = (v / 0.13332).toFixed(1);
+  document.getElementById('p-cmh2o').value = (v * 10.197).toFixed(1);
+}
+
+// CrCl (Cockcroft-Gault)
+function calcCrCl() {
+  const age = parseFloat(document.getElementById('crcl-age').value) || 0;
+  const wt = parseFloat(document.getElementById('crcl-weight').value) || 0;
+  const cr = parseFloat(document.getElementById('crcl-cr').value) || 0;
+  const sex = document.querySelector('input[name="crcl-sex"]:checked').value;
+  if (!age || !wt || !cr) return;
+  let crcl = ((140 - age) * wt) / (72 * cr);
+  if (sex === 'female') crcl *= 0.85;
+  const sexLabel = sex === 'female' ? '× 0.85（女性）' : '';
+  document.getElementById('crcl-result').textContent = `CrCl = ${crcl.toFixed(1)} mL/min`;
+  document.getElementById('crcl-formula').textContent =
+    `= (140 - ${age}) × ${wt} / (72 × ${cr}) ${sexLabel} = ${crcl.toFixed(2)}`;
+
+  let level = '', color = '';
+  if (crcl >= 90) { level = '正常 (G1: ≥90)'; color = 'text-green-400'; }
+  else if (crcl >= 60) { level = '軽度低下 (G2: 60-89)'; color = 'text-yellow-400'; }
+  else if (crcl >= 30) { level = '中等度低下 (G3: 30-59)'; color = 'text-orange-400'; }
+  else if (crcl >= 15) { level = '重度低下 (G4: 15-29)'; color = 'text-red-400'; }
+  else { level = '末期腎不全 (G5: <15)'; color = 'text-red-600'; }
+  const el = document.getElementById('crcl-level');
+  el.textContent = `腎機能分類: ${level}`;
+  el.className = `mt-3 text-sm font-semibold ${color}`;
+}
+
+// Init
+calcDrug();
+calcCrCl();
+</script>
+</body>
+</html>
